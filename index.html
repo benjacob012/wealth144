@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Folluther Studio - Execution Tracker Pro</title>
+    
+    <!-- PWA / Mobile App Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0a0a0f">
+    
+    <!-- Core UI & Logic -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #12121a;
+            --surface-hover: #1a1a26;
+            --border: rgba(255, 255, 255, 0.08);
+            --amber: #f5c542;
+            --teal: #00e5a0;
+            --purple: #a78bfa;
+            --red: #ff5f6d;
+            --text: #f0efea;
+            --muted: #62627a;
+            --money: #4ade80;
+        }
+
+        body {
+            font-family: 'DM Mono', monospace;
+            background-color: var(--bg);
+            color: var(--text);
+            background-image: 
+                linear-gradient(var(--border) 1px, transparent 1px),
+                linear-gradient(90deg, var(--border) 1px, transparent 1px);
+            background-size: 40px 40px;
+            background-attachment: fixed;
+            overscroll-behavior-y: contain;
+        }
+
+        .syne { font-family: 'Syne', sans-serif; }
+        
+        .glass {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            border-radius: 1.5rem;
+        }
+
+        .checkbox-custom {
+            width: 22px; height: 22px;
+            border: 2px solid var(--muted);
+            border-radius: 6px;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: rgba(255,255,255,0.02);
+        }
+
+        .task-item.done .checkbox-custom, .idea-card.done .checkbox-custom {
+            background: var(--amber);
+            border-color: var(--amber);
+            box-shadow: 0 0 15px rgba(245, 197, 66, 0.4);
+        }
+        
+        .task-item.done .checkbox-custom::after, .idea-card.done .checkbox-custom::after {
+            content: '✓'; color: #000; font-weight: 900; font-size: 14px;
+        }
+
+        .task-item.done span, .idea-card.done .idea-text { color: var(--muted); text-decoration: line-through; }
+        
+        .income-glow {
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.6);
+            color: var(--money);
+            font-weight: 800;
+        }
+
+        .calendar-day {
+            aspect-ratio: 1;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-size: 0.65rem; border-radius: 6px;
+            cursor: pointer; border: 1px solid transparent;
+            transition: all 0.2s; line-height: 1;
+            color: var(--muted);
+            position: relative;
+        }
+
+        .calendar-day.active {
+            border-color: var(--amber);
+            background: rgba(245, 197, 66, 0.05);
+            color: var(--amber); font-weight: bold;
+        }
+
+        .calendar-day.has-data { background: rgba(245, 197, 66, 0.15); color: var(--amber); }
+        .calendar-day.today { box-shadow: inset 0 0 0 1px var(--teal); color: var(--text); }
+
+        .pct-label { font-size: 0.45rem; margin-top: 1px; opacity: 0.8; font-weight: 900; }
+
+        .tab-btn {
+            border: 1px solid transparent;
+            color: var(--muted);
+        }
+        .tab-btn.active {
+            background: var(--amber); color: black; font-weight: bold;
+            border-color: var(--amber);
+        }
+
+        .clock-container { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+
+        @keyframes pulse-glow {
+            0% { box-shadow: 0 0 0 0 rgba(0, 229, 160, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(0, 229, 160, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 229, 160, 0); }
+        }
+
+        .sync-active { animation: pulse-glow 2s infinite; }
+        .custom-scrollbar::-webkit-scrollbar { width: 0px; height: 0px; }
+
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center; z-index: 500;
+        }
+        .modal-content {
+            background: var(--surface); border: 1px solid var(--border); padding: 2rem;
+            border-radius: 1.5rem; width: 90%; max-width: 400px;
+        }
+
+        .table-log td { padding: 12px 16px; background: rgba(255,255,255,0.02); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+        
+        .swot-box {
+            background: rgba(255,255,255,0.02); border: 1px solid var(--border);
+            border-radius: 1rem; padding: 1.25rem;
+            transition: all 0.3s ease;
+        }
+
+        .swot-input {
+            width: 100%; background: transparent; 
+            font-size: 0.75rem; line-height: 1.4;
+            height: 80px; outline: none; resize: none;
+            color: var(--text); border: none;
+            padding-top: 4px;
+        }
+        .swot-input::placeholder { color: rgba(255,255,255,0.1); font-style: italic; }
+
+        .idea-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border);
+            border-radius: 1rem;
+            padding: 1.25rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+        }
+        .idea-card:hover { border-color: var(--purple); background: rgba(167, 139, 250, 0.03); transform: translateY(-2px); }
+        .idea-card.done { border-color: rgba(0, 229, 160, 0.15); background: rgba(0, 229, 160, 0.01); opacity: 0.6; }
+
+        .target-label {
+            font-size: 7px; color: var(--muted); font-weight: bold; text-transform: uppercase; background: rgba(255,255,255,0.03); padding: 1px 4px; border-radius: 3px;
+        }
+
+        .mini-progress-bg {
+            height: 3px; width: 100%; background: rgba(255,255,255,0.05); border-radius: 10px; margin-top: 4px; overflow: hidden;
+        }
+        .mini-progress-fill {
+            height: 100%; background: var(--money); width: 0%; transition: width 0.8s ease-in-out;
+        }
+
+        .pct-trigger {
+            font-size: 7px; color: var(--teal); font-weight: 900; margin-left: 4px;
+        }
+
+        .ref-link-btn {
+            display: inline-flex; align-items: center; gap: 4px; background: rgba(167, 139, 250, 0.1); color: var(--purple); font-size: 9px; font-weight: 700; padding: 4px 8px; border-radius: 6px; margin-top: 8px; border: 1px solid rgba(167, 139, 250, 0.2); transition: all 0.2s;
+        }
+        .ref-link-btn:hover { background: var(--purple); color: #000; }
+
+        .prompt-card {
+            background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); border-radius: 1.25rem; padding: 1.5rem; transition: all 0.2s;
+        }
+        .prompt-card:hover { border-color: var(--teal); background: rgba(0, 229, 160, 0.02); }
+        .prompt-title { font-family: 'Syne', sans-serif; font-weight: 800; color: var(--teal); text-transform: uppercase; letter-spacing: 1px; font-size: 11px; }
+        .prompt-content { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); line-height: 1.6; white-space: pre-wrap; }
+
+        .insight-highlight-card {
+            background: linear-gradient(135deg, rgba(167, 139, 250, 0.05) 0%, transparent 100%);
+            border: 1px solid var(--border); border-radius: 1.5rem; padding: 2rem;
+        }
+        .insight-number { font-family: 'Syne', sans-serif; font-weight: 900; font-size: 2.5rem; line-height: 1; letter-spacing: -2px; }
+
+        #review-month-selector {
+            color: var(--purple) !important; font-weight: 800 !important; letter-spacing: 1px; background-color: transparent; border: none; cursor: pointer;
+        }
+        #review-month-selector option { background: #12121a; color: var(--purple); }
+
+        .stat-grid-card { background: rgba(255,255,255,0.02); border: 1px solid var(--border); padding: 1.5rem; border-radius: 1.25rem; display: flex; flex-direction: column; justify-content: center; }
+        .stat-label { font-size: 8px; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 4px; }
+        .stat-value { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 800; }
+
+        .week-review-card {
+            background: rgba(255,255,255,0.015);
+            border: 1px solid var(--border);
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .btn-delete {
+            background: rgba(255, 95, 109, 0.1);
+            color: var(--red);
+            border: 1px solid rgba(255, 95, 109, 0.2);
+            font-size: 9px;
+            font-weight: 800;
+            padding: 4px 8px;
+            border-radius: 6px;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .btn-delete:hover { background: var(--red); color: #000; }
+        
+        .idea-number {
+            font-family: 'Syne', sans-serif;
+            font-weight: 800;
+            font-size: 12px;
+            color: var(--muted);
+            margin-right: 8px;
+            min-width: 20px;
+        }
+
+        .count-badge {
+            background: rgba(255,255,255,0.05);
+            color: var(--muted);
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 900;
+            margin-left: 10px;
+            border: 1px solid var(--border);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 pb-12">
+
+    <!-- Modal Identitas -->
+    <div id="name-modal" class="modal-overlay">
+        <div class="modal-content space-y-4">
+            <h3 class="syne font-bold text-amber-400 uppercase tracking-widest text-center">Update Identity</h3>
+            <input type="text" id="new-alias-input" maxlength="20" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-amber-400 text-center" placeholder="Folluther_Agent">
+            <div class="flex gap-2">
+                <button id="btn-save-alias" class="flex-1 bg-amber-400 text-black syne font-bold py-2 rounded-xl text-xs uppercase">Save</button>
+                <button onclick="closeModal()" class="flex-1 bg-white/5 syne font-bold py-2 rounded-xl text-xs uppercase">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto space-y-6">
+        <!-- Header Section -->
+        <header class="border-b-2 border-white/5 pb-6">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-8">
+                <div class="space-y-2">
+                    <div class="flex items-center gap-4 mb-1">
+                        <p class="text-[10px] tracking-[0.3em] text-amber-400 font-bold uppercase">FOLLUTHER STUDIO - 2026</p>
+                        <span id="day-badge" class="syne bg-[#f5c542] text-black px-3 py-0.5 rounded font-black text-[9px] tracking-tighter uppercase">DAY 1</span>
+                    </div>
+                    <h1 class="syne text-5xl md:text-6xl font-extrabold leading-none uppercase">
+                        EXECUTION<br><span class="text-[#f5c542]">TRACKER</span>
+                    </h1>
+                    <div class="clock-container flex gap-4 pt-2">
+                        <div class="flex flex-col">
+                            <span class="text-[9px] text-muted uppercase tracking-widest font-bold">Jakarta (WIB)</span>
+                            <span id="clock-jkt" class="text-sm font-bold text-teal-400">00:00:00</span>
+                        </div>
+                        <div class="border-l border-white/10 pl-4 flex flex-col">
+                            <span class="text-[9px] text-muted uppercase tracking-widest font-bold">New York (USA)</span>
+                            <span id="clock-usa" class="text-sm font-bold text-amber-400">00:00:00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation -->
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex w-full md:w-auto gap-2 overflow-x-auto custom-scrollbar">
+                    <button id="btn-daily" onclick="setView('daily')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all active">DAILY TRACKER</button>
+                    <button id="btn-review" onclick="setView('review')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">REVIEW DASHBOARD</button>
+                    <button id="btn-ideas" onclick="setView('ideas')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">BRAIN DUMP</button>
+                    <button id="btn-strategy" onclick="setView('strategy')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">STRATEGY</button>
+                    <button id="btn-prompts" onclick="setView('prompts')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">BANK PROMPT</button>
+                    <button id="btn-insights" onclick="setView('insights')" class="tab-btn whitespace-nowrap px-5 py-2 rounded-xl text-[10px] uppercase transition-all">INSIGHTS</button>
+                </div>
+                
+                <div class="flex items-center gap-6 pr-4">
+                    <div class="flex items-center gap-3">
+                        <div id="sync-indicator" class="w-2 h-2 rounded-full bg-teal-500 opacity-50"></div>
+                        <div onclick="openModal()" class="cursor-pointer group flex items-center gap-2 border-l border-white/10 pl-6">
+                            <p id="user-id-display" class="text-[10px] text-amber-400 font-bold uppercase tracking-widest group-hover:underline">Folluther_Agent</p>
+                            <svg class="text-muted group-hover:text-amber-400" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- VIEW 1: DAILY TRACKER -->
+        <div id="view-daily" class="space-y-6">
+            <div class="glass p-5 border-l-4 border-l-money overflow-hidden">
+                <div class="goal-header">
+                    <div>
+                        <h3 class="syne text-[10px] font-bold uppercase tracking-[0.2em] text-money mb-0.5">REVENUE GOAL PROGRESS</h3>
+                        <p class="text-[11px] font-bold text-text">
+                            <span id="total-revenue-accumulated" class="income-glow">$0.00</span> 
+                            <span class="text-muted mx-1">/</span> 
+                            <span class="text-slate-500">$50,000.00</span>
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <p id="goal-pct-display" class="syne text-2xl font-black text-money leading-tight">0.0%</p>
+                        <p id="remaining-target-display" class="text-[9px] text-amber-400 font-bold uppercase tracking-tighter">REMAINING: $50,000</p>
+                    </div>
+                </div>
+                <div class="h-2 w-full bg-white/5 rounded-full overflow-hidden border border-white/10 p-0.5">
+                    <div id="goal-progress-bar" class="h-full bg-gradient-to-r from-money to-teal-400 w-0 transition-all duration-1000 shadow-[0_0_10px_rgba(74,222,128,0.2)]"></div>
+                </div>
+            </div>
+
+            <div class="glass p-6 overflow-hidden">
+                <div class="flex items-center justify-between mb-6 border-b border-white/5 pb-3">
+                    <h3 class="syne text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400">QUARTERLY ROADMAP</h3>
+                    <button onclick="jumpToToday()" class="text-[9px] bg-white/5 hover:bg-white/10 px-3 py-1 rounded-full border border-white/10 uppercase font-bold">Today</button>
+                </div>
+                <div id="calendar-grid" class="grid grid-cols-1 md:grid-cols-3 gap-8"></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-3 glass p-6 flex flex-col items-center justify-center">
+                    <div class="relative w-32 h-32">
+                        <canvas id="mainRing"></canvas>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span id="total-pct" class="syne text-3xl font-extrabold leading-none">0%</span>
+                            <span class="text-[8px] uppercase tracking-widest text-slate-500 mt-1 font-bold">DONE</span>
+                        </div>
+                    </div>
+                    <p id="date-display" class="text-[9px] text-amber-400 font-bold uppercase tracking-widest mt-4 text-center"></p>
+                </div>
+                <div class="lg:col-span-9 glass p-6 flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="syne text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400">MONTHLY SPIRIT GRAPH</h3>
+                        <span id="consistency-val" class="text-[10px] font-black text-purple-400">0% AVG</span>
+                    </div>
+                    <div class="flex-1 min-h-[150px] relative"><canvas id="spiritChart"></canvas></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white/5 border border-white/5 rounded-2xl p-5 flex justify-between items-center"><p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">OUTREACH</p><p id="stat-outreach" class="syne text-2xl font-bold text-amber-400">0/20</p></div>
+                <div class="bg-white/5 border border-white/5 rounded-2xl p-5 flex justify-between items-center"><p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">CREATION</p><p id="stat-design" class="syne text-2xl font-bold text-teal-400">0/4</p></div>
+                <div class="bg-white/5 border border-white/5 rounded-2xl p-5 flex justify-between items-center"><p class="text-[10px] text-slate-500 uppercase font-bold tracking-widest">CLOSING</p><p id="stat-closing" class="syne text-2xl font-bold text-purple-400">0/1</p></div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6" id="task-container">
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-amber-400 tracking-widest border-b border-white/5 pb-2">REVENUE ENGINES</h3><div class="space-y-2" id="cat-money"></div></div>
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-teal-400 tracking-widest border-b border-white/5 pb-2">CREATION LOOP</h3><div class="space-y-2" id="cat-creation"></div></div>
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-purple-400 tracking-widest border-b border-white/5 pb-2">GROWTH & SKILL</h3><div class="space-y-2" id="cat-growth"></div></div>
+                    <div class="glass p-6"><h3 class="syne text-[11px] font-bold uppercase mb-4 text-red-400 tracking-widest border-b border-white/5 pb-2">SYSTEM AUDIT</h3><div class="space-y-2" id="cat-system"></div></div>
+                </div>
+                <div class="space-y-6">
+                    <div class="glass p-6 border-l-4 border-l-[#4ade80]">
+                        <h3 class="syne text-[11px] font-bold uppercase mb-4 tracking-widest">INCOME LOG</h3>
+                        <div class="relative">
+                            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-muted font-bold">$</span>
+                            <input type="number" id="daily-income" oninput="saveIncome()" class="w-full bg-white/5 border border-white/10 rounded-xl py-3 pl-8 pr-4 text-sm font-bold outline-none focus:border-money" placeholder="0.00">
+                        </div>
+                    </div>
+                    <div class="glass p-6 flex flex-col h-full min-h-[350px]">
+                        <div class="flex justify-between mb-4"><p id="introspection-label" class="text-[10px] uppercase text-slate-500 font-bold tracking-wider">INTROSPECTION</p><span id="save-status" class="text-[9px] text-green-500 opacity-0 uppercase font-bold tracking-tighter">SYNCED</span></div>
+                        <textarea id="notes" oninput="saveNotes()" class="flex-1 bg-white/5 border border-white/5 rounded-2xl p-4 text-xs outline-none focus:border-amber-400/50 resize-none custom-scrollbar" placeholder="Lessons today?"></textarea>
+                        <div class="grid grid-cols-2 gap-2 mt-4">
+                            <button onclick="manualSave()" class="bg-amber-400 text-black py-3 rounded-lg text-[10px] uppercase font-extrabold active:scale-95 transition-all">FORCE SYNC</button>
+                            <button onclick="resetDay()" class="bg-white/5 border border-white/10 py-3 rounded-lg text-[10px] uppercase font-extrabold text-red-400 active:scale-95 transition-all">RESET</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: REVIEW -->
+        <div id="view-review" class="hidden space-y-8">
+            <div class="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
+                <h3 class="syne font-bold uppercase text-amber-400 tracking-wider">MONTHLY STRATEGIC REVIEW</h3>
+                <select id="review-month-selector" onchange="loadReview()" class="outline-none"></select>
+            </div>
+            <div id="swot-weeks-container"></div>
+            <div class="glass p-8 overflow-hidden">
+                <h3 class="syne text-xs font-bold text-amber-400 uppercase mb-6 tracking-widest">MONTHLY LOG HISTORY</h3>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="table-log w-full text-left"><tbody id="weekly-log-table"></tbody></table>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 3: BRAIN DUMP -->
+        <div id="view-ideas" class="hidden space-y-6">
+            <div class="glass p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="syne text-xs font-bold text-purple-400 uppercase tracking-[0.3em]">BRAIN DUMP STUDIO</h3>
+                </div>
+                <div class="space-y-4">
+                    <textarea id="idea-input" class="w-full bg-white/5 border border-white/10 rounded-2xl p-6 text-sm outline-none focus:border-purple-400 min-h-[100px] resize-none" placeholder="Capture your design idea..."></textarea>
+                    <input type="text" id="idea-link" class="w-full bg-white/5 border border-white/10 rounded-xl px-6 py-3 text-xs outline-none" placeholder="Reference Link (Pinterest, Behance, etc.)">
+                    <button onclick="addIdea()" class="w-full bg-purple-400 text-black py-4 rounded-xl syne font-black text-xs uppercase tracking-widest active:scale-[0.98] transition-all">CAPTURE CONCEPT</button>
+                </div>
+            </div>
+            
+            <div class="space-y-4">
+                <div class="flex items-center px-2">
+                    <p class="text-[9px] font-black text-purple-400 uppercase tracking-[0.3em]">Draft Ideas</p>
+                    <span id="draft-count" class="count-badge">0</span>
+                </div>
+                <div id="active-ideas-container" class="grid grid-cols-1 gap-3"></div>
+            </div>
+            
+            <div class="mt-12 space-y-4">
+                <div class="flex items-center px-2">
+                    <p class="text-[9px] font-black text-money uppercase tracking-[0.3em]">Complete Concepts</p>
+                    <span id="complete-count" class="count-badge">0</span>
+                </div>
+                <div id="executed-ideas-history" class="grid grid-cols-1 gap-3"></div>
+            </div>
+        </div>
+
+        <!-- VIEW 4: STRATEGY -->
+        <div id="view-strategy" class="hidden space-y-6">
+            <div class="glass p-8 border-l-4 border-l-purple-500">
+                <h2 class="syne text-2xl font-black text-purple-400 uppercase tracking-tighter mb-2">ROAD TO $50,000 STRATEGY</h2>
+                <p class="text-xs text-muted leading-relaxed">Peta jalan realistis untuk mencapai target dalam durasi 9 bulan (April - Desember 2026).</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="glass p-6"><p class="text-[9px] font-bold text-muted mb-2 uppercase tracking-widest">Monthly Target</p><p class="syne text-3xl font-black text-teal-400">$5,555+</p></div>
+                <div class="glass p-6"><p class="text-[9px] font-bold text-muted mb-2 uppercase tracking-widest">Daily Revenue Quota</p><p class="syne text-3xl font-black text-amber-400">$185+</p></div>
+                <div class="glass p-6"><p class="text-[9px] font-bold text-muted mb-2 uppercase tracking-widest">Total Goal</p><p class="syne text-3xl font-black text-money">$50,000</p></div>
+            </div>
+            <div class="glass p-8">
+                <h3 class="syne text-sm font-bold text-purple-400 uppercase mb-6 tracking-[0.2em] border-b border-white/5 pb-3">SALES COMBINATION MODELS</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="space-y-4">
+                        <div class="bg-white/5 p-4 rounded-xl"><h4 class="syne text-[10px] font-bold text-amber-400 uppercase">Model A: Single Design</h4></div>
+                        <div class="px-2 space-y-2">
+                            <div class="flex justify-between text-xs font-bold"><span>Price:</span><span class="text-money">$70</span></div>
+                            <div class="flex justify-between text-xs font-bold border-t border-white/5 pt-2"><span>Needed:</span><span class="text-amber-400">~715 Units</span></div>
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="bg-white/5 p-4 rounded-xl"><h4 class="syne text-[10px] font-bold text-teal-400 uppercase">Model B: Pack of 3</h4></div>
+                        <div class="px-2 space-y-2">
+                            <div class="flex justify-between text-xs font-bold"><span>Price:</span><span class="text-money">$400</span></div>
+                            <div class="flex justify-between text-xs font-bold border-t border-white/5 pt-2"><span>Needed:</span><span class="text-teal-400">125 Bundles</span></div>
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="bg-white/5 p-4 rounded-xl"><h4 class="syne text-[10px] font-bold text-purple-400 uppercase">Model C: Pack of 6+2</h4></div>
+                        <div class="px-2 space-y-2">
+                            <div class="flex justify-between text-xs font-bold"><span>Price:</span><span class="text-money">$600</span></div>
+                            <div class="flex justify-between text-xs font-bold border-t border-white/5 pt-2"><span>Needed:</span><span class="text-purple-400">~84 Bundles</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 5: BANK PROMPT -->
+        <div id="view-prompts" class="hidden space-y-6">
+            <div class="glass p-8">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="syne text-xs font-bold text-teal-400 uppercase tracking-[0.3em]">BANK PROMPT STUDIO</h3>
+                    <p id="prompts-count" class="syne text-lg font-bold text-teal-400">0</p>
+                </div>
+                <div class="space-y-4">
+                    <input type="text" id="prompt-title-input" class="w-full bg-white/5 border border-white/10 rounded-xl px-6 py-3 text-xs outline-none focus:border-teal-400" placeholder="Prompt Title">
+                    <textarea id="prompt-content-input" class="w-full bg-white/5 border border-white/10 rounded-2xl p-6 text-sm outline-none focus:border-teal-400 min-h-[120px] resize-none custom-scrollbar" placeholder="Full prompt content..."></textarea>
+                    <button onclick="addPrompt()" class="w-full bg-teal-400 text-black py-4 rounded-xl syne font-black text-xs uppercase tracking-widest active:scale-[0.98] transition-all">SAVE TO BANK</button>
+                </div>
+            </div>
+            <div id="prompts-list" class="grid grid-cols-1 gap-4"></div>
+        </div>
+
+        <!-- VIEW 6: INSIGHTS -->
+        <div id="view-insights" class="hidden space-y-8 animate-in fade-in duration-500">
+            <div class="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/10">
+                <h3 class="syne font-bold uppercase text-purple-400 tracking-wider">FULL ANALYTICS SUMMARY</h3>
+                <select id="insight-month-selector" onchange="calculateInsights()" class="bg-transparent text-purple-400 font-bold outline-none cursor-pointer"></select>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="stat-grid-card"><span class="stat-label">Total Income</span><span id="ins-month-income" class="stat-value text-money">$0</span></div>
+                <div class="stat-grid-card"><span class="stat-label">Avg Daily</span><span id="ins-month-avg" class="stat-value text-teal-400">$0</span></div>
+                <div class="stat-grid-card"><span class="stat-label">Designs Created</span><span id="ins-month-tasks" class="stat-value text-amber-400">0</span></div>
+                <div class="stat-grid-card"><span class="stat-label">Progress</span><span id="ins-month-pct" class="stat-value text-purple-400">0%</span></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass p-6 min-h-[300px] flex flex-col">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="syne text-[10px] font-black text-muted uppercase tracking-widest">REVENUE PROGRESS TRACKER</h4>
+                        <span id="ins-rev-label" class="text-[9px] font-bold text-money px-2 py-1 bg-money/10 rounded border border-money/20">$0 / $5,555</span>
+                    </div>
+                    <div class="flex-1 relative flex items-center"><canvas id="revenueChart"></canvas></div>
+                </div>
+                <div class="glass p-6 min-h-[300px] flex flex-col">
+                    <h4 class="syne text-[10px] font-black text-muted uppercase tracking-widest mb-4">EXECUTION FOCUS BALANCE</h4>
+                    <div class="flex-1 relative"><canvas id="radarChart"></canvas></div>
+                </div>
+            </div>
+            <div class="insight-highlight-card">
+                <h4 class="syne text-[10px] font-black text-teal-400 uppercase tracking-widest mb-4">AUTOMATED STRATEGIC SUMMARY</h4>
+                <p id="ins-auto-summary" class="text-xs text-slate-400 leading-relaxed italic">Analyzing data...</p>
+            </div>
+        </div>
+
+        <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 glass px-6 py-3 text-[10px] syne font-bold text-amber-400 opacity-0 pointer-events-none transition-all z-[999] tracking-widest uppercase">COPIED</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = 'folluther-studio-tracker-pro';
+        const TASKS = [
+            {id:'m1', cat:'money', text:'Send 20 Cold Outreach'},
+            {id:'m2', cat:'money', text:'10 Follow-ups (D+3/D+7)'},
+            {id:'m3', cat:'money', text:'Pitch 3 Warm Leads'},
+            {id:'m4', cat:'money', text:'Push 1 Deal to Close'},
+            {id:'c1', cat:'creation', text:'Create 3 Designs for Sale'},
+            {id:'c2', cat:'creation', text:'Post Social Reels'},
+            {id:'c3', cat:'creation', text:'Deliver Active Client Work'},
+            {id:'c4', cat:'creation', text:'Sketch 5 Concept Ideas'},
+            {id:'g1', cat:'growth', text:'60m Deep Work Learning'},
+            {id:'g2', cat:'growth', text:'Audit Competitor Strategies'},
+            {id:'s1', cat:'system', text:'Update CRM/Tracker'},
+            {id:'s2', cat:'system', text:'Review & Prep Next Day'}
+        ];
+
+        const MONTH_NAMES = ["April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        const YEAR = 2026;
+        const START_DATE = new Date('2026-04-01');
+        const GOAL_TARGET = 50000;
+        const MONTHLY_REVENUE_GOAL = GOAL_TARGET / 9;
+
+        let db, auth, user;
+        let mainChart, spiritChart, revenueChart, radarChart;
+        let allDaysData = {};
+        let allIdeasData = [];
+        let allPromptsData = [];
+        let viewDate = new Date().toISOString().split('T')[0];
+        let state = { done: [], notes: "", income: 0 };
+
+        async function init() {
+            startClocks();
+            generateRoadmap();
+            initCharts();
+            renderTaskItems();
+            populateReviewMonthSelector();
+            populateInsightMonthSelector();
+
+            const firebaseConfig = JSON.parse(window.__firebase_config || '{}');
+            if (firebaseConfig.apiKey) {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                onAuthStateChanged(auth, async (u) => {
+                    if (u) {
+                        user = u;
+                        document.getElementById('sync-indicator').classList.add('sync-active');
+                        setupRealtimeListeners();
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                });
+            } else {
+                loadFromLocal();
+                switchDate(viewDate);
+            }
+        }
+
+        window.openModal = () => document.getElementById('name-modal').style.display = 'flex';
+        window.closeModal = () => document.getElementById('name-modal').style.display = 'none';
+        window.saveAlias = async () => {
+            const alias = document.getElementById('new-alias-input').value.trim();
+            if (!alias) return;
+            if (user) { await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'identity'), { alias }); } 
+            else { localStorage.setItem('folluther_alias', alias); document.getElementById('user-id-display').innerText = alias; }
+            closeModal();
+        };
+        document.getElementById('btn-save-alias').addEventListener('click', window.saveAlias);
+
+        window.jumpToToday = () => switchDate(new Date().toISOString().split('T')[0]);
+        window.manualSave = save;
+        window.resetDay = async () => {
+            state = { done: [], notes: "", income: 0 };
+            renderState();
+            await save();
+            showToast("DAY RESET");
+        };
+
+        window.setView = (mode) => {
+            ['daily', 'review', 'ideas', 'strategy', 'prompts', 'insights'].forEach(v => {
+                const el = document.getElementById('view-' + v);
+                const btn = document.getElementById('btn-' + v);
+                if (el) el.classList.toggle('hidden', v !== mode);
+                if (btn) btn.classList.toggle('active', v === mode);
+            });
+            if (mode === 'insights') calculateInsights();
+            if (mode === 'review') loadReview();
+            if (mode === 'ideas') renderIdeas();
+            if (mode === 'prompts') renderPrompts();
+        };
+
+        function setupRealtimeListeners() {
+            onSnapshot(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'identity'), (s) => {
+                if (s.exists()) document.getElementById('user-id-display').innerText = s.data().alias;
+            });
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'dailyStats'), (s) => {
+                s.docs.forEach(d => { allDaysData[d.id] = d.data(); });
+                updateUI();
+                if(!document.getElementById('view-insights').classList.contains('hidden')) calculateInsights();
+            });
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'ideas'), (s) => {
+                allIdeasData = s.docs.map(d => d.data());
+                renderIdeas();
+            });
+            onSnapshot(collection(db, 'artifacts', appId, 'users', user.uid, 'prompts'), (s) => {
+                allPromptsData = s.docs.map(d => d.data());
+                renderPrompts();
+            });
+            switchDate(viewDate);
+        }
+
+        function loadFromLocal() {
+            allDaysData = JSON.parse(localStorage.getItem('folluther_days') || '{}');
+            allIdeasData = JSON.parse(localStorage.getItem('folluther_ideas') || '[]');
+            allPromptsData = JSON.parse(localStorage.getItem('folluther_prompts') || '[]');
+            const savedAlias = localStorage.getItem('folluther_alias');
+            if (savedAlias) document.getElementById('user-id-display').innerText = savedAlias;
+            updateUI();
+            renderIdeas();
+            renderPrompts();
+        }
+
+        async function switchDate(dateStr) {
+            viewDate = dateStr;
+            const dObj = new Date(viewDate);
+            document.getElementById('date-display').innerText = dObj.toLocaleDateString('id-ID', { weekday: 'long', month: 'long', day: 'numeric' });
+            document.getElementById('introspection-label').innerText = `INTROSPECTION (${viewDate})`;
+            const diff = Math.floor((dObj - START_DATE) / 86400000) + 1;
+            document.getElementById('day-badge').innerText = `DAY ${diff > 0 ? diff : 'PREP'}`;
+
+            if (user) {
+                const snap = await getDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'dailyStats', viewDate));
+                state = snap.exists() ? snap.data() : { done: [], notes: "", income: 0 };
+            } else {
+                state = allDaysData[viewDate] || { done: [], notes: "", income: 0 };
+            }
+            renderState();
+            updateCalendarSelection();
+        }
+
+        function renderState() {
+            document.querySelectorAll('.task-item').forEach(el => {
+                el.classList.toggle('done', state.done.includes(el.dataset.id));
+            });
+            const notesEl = document.getElementById('notes');
+            const incomeEl = document.getElementById('daily-income');
+            if (document.activeElement !== notesEl) notesEl.value = state.notes || "";
+            if (document.activeElement !== incomeEl) incomeEl.value = state.income || "";
+            
+            const pct = Math.round((state.done.length / TASKS.length) * 100);
+            document.getElementById('total-pct').innerText = pct + "%";
+            if (mainChart) {
+                mainChart.data.datasets[0].data = [state.done.length, TASKS.length - state.done.length];
+                mainChart.update();
+            }
+            updateUI();
+        }
+
+        async function save() {
+            if (user) { await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'dailyStats', viewDate), state); } 
+            else { allDaysData[viewDate] = { ...state }; localStorage.setItem('folluther_days', JSON.stringify(allDaysData)); }
+            const s = document.getElementById('save-status');
+            s.style.opacity = 1; setTimeout(() => s.style.opacity = 0, 1000);
+            updateUI();
+        }
+
+        window.toggleTask = (id) => {
+            const idx = state.done.indexOf(id);
+            if (idx > -1) state.done.splice(idx, 1);
+            else state.done.push(id);
+            renderState(); save();
+        }
+
+        window.saveIncome = () => { state.income = parseFloat(document.getElementById('daily-income').value) || 0; save(); }
+        window.saveNotes = () => { state.notes = document.getElementById('notes').value; save(); }
+
+        function updateUI() {
+            let totalRev = 0;
+            Object.values(allDaysData).forEach(d => totalRev += parseFloat(d.income || 0));
+            document.getElementById('total-revenue-accumulated').innerText = `$${totalRev.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+            const progress = (totalRev / GOAL_TARGET) * 100;
+            document.getElementById('goal-pct-display').innerText = progress.toFixed(1) + "%";
+            document.getElementById('goal-progress-bar').style.width = Math.min(100, progress) + "%";
+            document.getElementById('remaining-target-display').innerText = `REMAINING: $${Math.max(0, GOAL_TARGET - totalRev).toLocaleString()}`;
+
+            MONTH_NAMES.forEach((name, i) => {
+                const mIdx = i + 3;
+                let mRev = 0;
+                Object.keys(allDaysData).forEach(k => { if (new Date(k).getMonth() === mIdx) mRev += parseFloat(allDaysData[k].income || 0); });
+                const monthKey = name.toLowerCase().replace('mei', 'may');
+                const mGoal = MONTHLY_REVENUE_GOAL;
+                const mRem = Math.max(0, mGoal - mRev);
+                if (document.getElementById(`total-${monthKey}`)) document.getElementById(`total-${monthKey}`).innerText = `$${mRev.toLocaleString()}`;
+                if (document.getElementById(`bar-${monthKey}`)) document.getElementById(`bar-${monthKey}`).style.width = Math.min(100, (mRev / mGoal) * 100) + "%";
+                if (document.getElementById(`rem-${monthKey}`)) document.getElementById(`rem-${monthKey}`).innerText = `Rem: $${Math.ceil(mRem).toLocaleString()}`;
+            });
+
+            document.querySelectorAll('.calendar-day').forEach(el => {
+                const dateKey = el.dataset.date;
+                const dData = allDaysData[dateKey];
+                const dayNum = dateKey.split('-')[2];
+                if (dData && dData.done.length > 0) {
+                    const pct = Math.round((dData.done.length / TASKS.length) * 100);
+                    el.classList.add('has-data');
+                    el.innerHTML = `<span>${parseInt(dayNum)}</span><span class="pct-label">${pct}%</span>`;
+                } else {
+                    el.classList.remove('has-data');
+                    el.innerHTML = `<span>${parseInt(dayNum)}</span>`;
+                }
+            });
+            updateSpiritChart();
+        }
+
+        function generateRoadmap() {
+            const container = document.getElementById('calendar-grid');
+            if(!container) return;
+            container.innerHTML = "";
+            MONTH_NAMES.forEach((name, i) => {
+                const mIdx = i + 3;
+                const monthKey = name.toLowerCase().replace('mei', 'may');
+                const section = document.createElement('div');
+                section.className = "space-y-2";
+                section.innerHTML = `<div class="flex justify-between items-start"><div><p class="text-[10px] uppercase font-bold text-slate-500">${name}</p><span id="rem-${monthKey}" class="target-label">Rem: $5,555</span></div><p id="total-${monthKey}" class="text-[10px] font-bold income-glow">$0</p></div><div class="mini-progress-bg"><div id="bar-${monthKey}" class="mini-progress-fill"></div></div><div id="cal-${monthKey}" class="grid grid-cols-7 gap-1"></div>`;
+                container.appendChild(section);
+                const firstDay = new Date(YEAR, mIdx, 1).getDay();
+                const daysInMonth = new Date(YEAR, mIdx + 1, 0).getDate();
+                const monthCal = section.querySelector(`#cal-${monthKey}`);
+                for(let j=0; j<firstDay; j++) monthCal.appendChild(document.createElement('div'));
+                for(let d=1; d<=daysInMonth; d++) {
+                    const dStr = `${YEAR}-${String(mIdx + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    const dayEl = document.createElement('div');
+                    dayEl.className = "calendar-day"; dayEl.dataset.date = dStr; dayEl.innerHTML = `<span>${d}</span>`;
+                    dayEl.onclick = () => switchDate(dStr); monthCal.appendChild(dayEl);
+                }
+            });
+        }
+
+        function updateCalendarSelection() {
+            document.querySelectorAll('.calendar-day').forEach(el => {
+                el.classList.toggle('active', el.dataset.date === viewDate);
+                el.classList.toggle('today', el.dataset.date === new Date().toISOString().split('T')[0]);
+            });
+        }
+
+        function populateReviewMonthSelector() {
+            const sel = document.getElementById('review-month-selector');
+            if(!sel) return;
+            MONTH_NAMES.forEach((m) => { const opt = document.createElement('option'); opt.value = m; opt.innerText = m.toUpperCase(); sel.appendChild(opt); });
+            sel.value = MONTH_NAMES[new Date().getMonth() - 3] || MONTH_NAMES[0];
+        }
+
+        function populateInsightMonthSelector() {
+            const sel = document.getElementById('insight-month-selector');
+            if(!sel) return;
+            MONTH_NAMES.forEach((m, i) => { const opt = document.createElement('option'); opt.value = i + 3; opt.innerText = m.toUpperCase(); sel.appendChild(opt); });
+            sel.value = new Date().getMonth();
+        }
+
+        window.calculateInsights = () => {
+            const selMonth = parseInt(document.getElementById('insight-month-selector').value);
+            const mDataKeys = Object.keys(allDaysData).filter(k => new Date(k).getMonth() === selMonth);
+            let totalIncome = 0, totalTasks = 0, totalDesignsCreated = 0, daysActive = 0, prodDay = "---";
+            let catBalance = { money:0, creation:0, growth:0, system:0 }, highIncome = 0, highDate = "---", highProd = 0;
+            mDataKeys.forEach(k => {
+                const d = allDaysData[k];
+                totalIncome += parseFloat(d.income || 0); totalTasks += d.done.length;
+                if (d.done.includes('c1')) totalDesignsCreated += 3;
+                d.done.forEach(taskId => { const t = TASKS.find(x => x.id === taskId); if(t) catBalance[t.cat]++; });
+                if(parseFloat(d.income) > highIncome) { highIncome = parseFloat(d.income); highDate = k; }
+                if(d.done.length > highProd) { highProd = d.done.length; prodDay = k; }
+                if(d.done.length > 0) daysActive++;
+            });
+            const mGoal = MONTHLY_REVENUE_GOAL;
+            if(document.getElementById('ins-month-income')) document.getElementById('ins-month-income').innerText = `$${totalIncome.toLocaleString()}`;
+            if(document.getElementById('ins-month-tasks')) document.getElementById('ins-month-tasks').innerText = totalDesignsCreated;
+            if(document.getElementById('ins-month-pct')) document.getElementById('ins-month-pct').innerText = ((totalIncome / mGoal) * 100).toFixed(1) + "%";
+            if(document.getElementById('ins-rev-label')) document.getElementById('ins-rev-label').innerText = `$${totalIncome.toLocaleString()} / $${Math.round(mGoal).toLocaleString()}`;
+            if (revenueChart) { revenueChart.data.datasets[0].data = [totalIncome]; revenueChart.options.scales.x.max = mGoal; revenueChart.update(); }
+            if (radarChart) { radarChart.data.datasets[0].data = [catBalance.money, catBalance.creation, catBalance.growth, catBalance.system]; radarChart.update(); }
+            if(document.getElementById('ins-auto-summary')) document.getElementById('ins-auto-summary').innerText = `Bulan ini Anda telah menyelesaikan ${totalDesignsCreated} desain.`;
+        };
+
+        window.loadReview = async () => {
+            const selectedMonth = document.getElementById('review-month-selector').value;
+            const container = document.getElementById('swot-weeks-container');
+            if(!container) return;
+            container.innerHTML = ""; 
+            for (let w = 1; w <= 4; w++) {
+                const periodKey = `${selectedMonth} - Week ${w}`;
+                let rData = { s: "", w: "", o: "", t: "" };
+                if (user) { const snap = await getDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'reviews', periodKey)); if (snap.exists()) rData = snap.data(); }
+                else { rData = JSON.parse(localStorage.getItem('swot_' + periodKey) || '{"s":"","w":"","o":"","t":""}'); }
+                const weekCard = document.createElement('div'); weekCard.className = "week-review-card";
+                weekCard.innerHTML = `<div class="flex items-center gap-4 mb-4 border-b border-white/5 pb-2"><span class="syne font-black text-amber-400 text-xs uppercase tracking-widest">MINGGU ${w} - ANALISIS DESAIN & GROWTH</span></div><div class="grid grid-cols-1 md:grid-cols-2 gap-4"><div class="swot-box s border-l-2 border-l-teal-500/40"><h4 class="text-[9px] font-bold text-teal-400 uppercase mb-0.5">Strengths (Kekuatan)</h4><p class="text-[8px] text-muted italic mb-1">Apa kemajuan desainmu?</p><textarea oninput="saveWeeklyReview('${periodKey}', 's', this.value)" class="swot-input custom-scrollbar">${rData.s}</textarea></div><div class="swot-box w border-l-2 border-l-red-500/40"><h4 class="text-[9px] font-bold text-red-400 uppercase mb-0.5">Weaknesses (Kelemahan)</h4><p class="text-[8px] text-muted italic mb-1">Apa hambatan kerjamu?</p><textarea oninput="saveWeeklyReview('${periodKey}', 'w', this.value)" class="swot-input custom-scrollbar">${rData.w}</textarea></div><div class="swot-box o border-l-2 border-l-amber-500/40"><h4 class="text-[9px] font-bold text-amber-400 uppercase mb-0.5">Opportunities (Peluang)</h4><p class="text-[8px] text-muted italic mb-1">Ada tren desain baru?</p><textarea oninput="saveWeeklyReview('${periodKey}', 'o', this.value)" class="swot-input custom-scrollbar">${rData.o}</textarea></div><div class="swot-box t border-l-2 border-l-purple-500/40"><h4 class="text-[9px] font-bold text-purple-400 uppercase mb-0.5">Threats (Ancaman)</h4><p class="text-[8px] text-muted italic mb-1">Masalah luar yang bahaya?</p><textarea oninput="saveWeeklyReview('${periodKey}', 't', this.value)" class="swot-input custom-scrollbar">${rData.t}</textarea></div></div>`;
+                container.appendChild(weekCard);
+            }
+            renderLogTable(selectedMonth);
+        };
+
+        window.saveWeeklyReview = async (periodKey, key, value) => {
+            let rData = { s: "", w: "", o: "", t: "" };
+            if (user) { const snap = await getDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'reviews', periodKey)); if (snap.exists()) rData = snap.data(); }
+            else { rData = JSON.parse(localStorage.getItem('swot_' + periodKey) || '{"s":"","w":"","o":"","t":""}'); }
+            rData[key] = value;
+            if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'reviews', periodKey), rData);
+            else localStorage.setItem('swot_' + periodKey, JSON.stringify(rData));
+        };
+
+        function renderLogTable(monthName) {
+            const table = document.getElementById('weekly-log-table'); if (!table) return; table.innerHTML = "";
+            Object.keys(allDaysData).sort().reverse().forEach(k => {
+                if (MONTH_NAMES[new Date(k).getMonth() - 3] === monthName) {
+                    const d = allDaysData[k];
+                    table.innerHTML += `<tr><td class="text-xs font-bold">${k}</td><td class="text-xs text-money font-black">$${(d.income || 0).toLocaleString()}</td><td class="text-xs"><span class="bg-amber-400 text-black px-1 rounded font-bold">${Math.round(d.done.length/TASKS.length*100)}%</span></td><td class="text-[10px] italic text-muted">${d.notes || '---'}</td></tr>`;
+                }
+            });
+        }
+
+        window.addIdea = async () => {
+            const input = document.getElementById('idea-input'), linkInput = document.getElementById('idea-link');
+            const text = input.value.trim();
+            if (!text) return;
+            const id = crypto.randomUUID();
+            const idea = { id, text, link: linkInput.value, done: false, timestamp: new Date().toLocaleDateString('id-ID', {day:'2-digit', month:'short'}), created: Date.now() };
+            if (user) { await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'ideas', id), idea); } 
+            else { allIdeasData.push(idea); localStorage.setItem('folluther_ideas', JSON.stringify(allIdeasData)); renderIdeas(); }
+            input.value = ""; linkInput.value = ""; showToast("IDEA CAPTURED");
+        };
+
+        window.toggleIdea = async (id) => {
+            const idx = allIdeasData.findIndex(i => i.id === id);
+            if (idx === -1) return;
+            allIdeasData[idx].done = !allIdeasData[idx].done;
+            if (user) { await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'ideas', id), allIdeasData[idx]); } 
+            else { localStorage.setItem('folluther_ideas', JSON.stringify(allIdeasData)); renderIdeas(); }
+        };
+
+        window.deleteIdea = async (id) => {
+            if (user) await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'ideas', id));
+            else { allIdeasData = allIdeasData.filter(i => i.id !== id); localStorage.setItem('folluther_ideas', JSON.stringify(allIdeasData)); renderIdeas(); }
+            showToast("IDEA DELETED");
+        };
+
+        function renderIdeas() {
+            const activeCont = document.getElementById('active-ideas-container'), historyCont = document.getElementById('executed-ideas-history');
+            if (!activeCont || !historyCont) return;
+            activeCont.innerHTML = ""; historyCont.innerHTML = "";
+            const active = allIdeasData.filter(i => !i.done).sort((a,b) => b.created - a.created);
+            const done = allIdeasData.filter(i => i.done).sort((a,b) => b.created - a.created);
+            
+            if(document.getElementById('draft-count')) document.getElementById('draft-count').innerText = active.length;
+            if(document.getElementById('complete-count')) document.getElementById('complete-count').innerText = done.length;
+            if(document.getElementById('ideas-count-active')) document.getElementById('ideas-count-active').innerText = active.length;
+
+            active.forEach((i, idx) => {
+                const card = document.createElement('div'); card.className = "idea-card flex items-start gap-4"; card.onclick = () => toggleIdea(i.id);
+                card.innerHTML = `<span class="idea-number">${idx + 1}.</span><div class="checkbox-custom mt-1"></div><div class="flex-1"><p class="text-[8px] uppercase tracking-widest text-purple-400 font-bold mb-1">${i.timestamp}</p><p class="text-xs font-medium">${i.text}</p>${i.link ? `<a href="${i.link}" target="_blank" class="ref-link-btn" onclick="event.stopPropagation()">VIEW REF</a>` : ''}</div><button onclick="event.stopPropagation(); deleteIdea('${i.id}')" class="btn-delete">DEL</button>`;
+                activeCont.appendChild(card);
+            });
+            
+            done.forEach((i, idx) => {
+                const card = document.createElement('div'); card.className = "idea-card done flex items-start gap-4"; card.onclick = () => toggleIdea(i.id);
+                card.innerHTML = `<span class="idea-number">${idx + 1}.</span><div class="checkbox-custom mt-1"></div><div class="flex-1"><p class="text-xs text-muted">${i.text}</p></div><button onclick="event.stopPropagation(); deleteIdea('${i.id}')" class="btn-delete">DEL</button>`;
+                historyCont.appendChild(card);
+            });
+        }
+
+        window.addPrompt = async () => {
+            const tInput = document.getElementById('prompt-title-input'), cInput = document.getElementById('prompt-content-input');
+            const title = tInput.value.trim(), content = cInput.value.trim();
+            if (!title || !content) return;
+            const id = crypto.randomUUID();
+            const p = { id, title, content, created: Date.now() };
+            if (user) await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'prompts', id), p);
+            else { allPromptsData.push(p); localStorage.setItem('folluther_prompts', JSON.stringify(allPromptsData)); renderPrompts(); }
+            tInput.value = ""; cInput.value = ""; showToast("PROMPT SAVED");
+        };
+
+        window.deletePrompt = async (id) => {
+            if (user) await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'prompts', id));
+            else { allPromptsData = allPromptsData.filter(p => p.id !== id); localStorage.setItem('folluther_prompts', JSON.stringify(allPromptsData)); renderPrompts(); }
+            showToast("PROMPT DELETED");
+        };
+
+        window.copyPrompt = (content) => { const el = document.createElement('textarea'); el.value = content; document.body.appendChild(el); el.select(); document.execCommand('copy'); document.body.removeChild(el); showToast("COPIED"); };
+
+        function renderPrompts() {
+            const list = document.getElementById('prompts-list'); if (!list) return; list.innerHTML = "";
+            if(document.getElementById('prompts-count')) document.getElementById('prompts-count').innerText = allPromptsData.length;
+            allPromptsData.sort((a,b) => b.created - a.created).forEach(p => {
+                list.innerHTML += `<div class="prompt-card space-y-3"><div class="flex justify-between items-center"><h4 class="prompt-title">${p.title}</h4><div class="flex gap-2"><button onclick="copyPrompt(\`${p.content.replace(/`/g, '\\`').replace(/\$/g, '\\$')}\`)" class="text-teal-400 font-bold text-[9px] uppercase hover:underline">Copy</button><button onclick="deletePrompt('${p.id}')" class="text-red-400 font-bold text-[9px] uppercase hover:underline">Delete</button></div></div><p class="prompt-content">${p.content}</p></div>`;
+            });
+        }
+
+        function initCharts() {
+            mainChart = new Chart(document.getElementById('mainRing').getContext('2d'), { type: 'doughnut', data: { datasets: [{ data: [0, 100], backgroundColor: ['#f5c542', 'rgba(255,255,255,0.03)'], borderWidth: 0, borderRadius: 20 }] }, options: { cutout: '80%', plugins: { tooltip: { enabled: false } }, responsive: true, maintainAspectRatio: false } });
+            spiritChart = new Chart(document.getElementById('spiritChart').getContext('2d'), { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.1)', borderWidth: 3, pointRadius: 2, tension: 0.4, fill: true }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { display: false, beginAtZero: true, max: 100 }, x: { grid: { display: false }, ticks: { color: '#62627a', font: { size: 9 } } } } } });
+            revenueChart = new Chart(document.getElementById('revenueChart').getContext('2d'), { type: 'bar', data: { labels: ['MONTHLY GOAL'], datasets: [{ data: [0], backgroundColor: '#4ade80', borderRadius: 20, barThickness: 40 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: MONTHLY_REVENUE_GOAL, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#62627a' } }, y: { display: false } } } });
+            radarChart = new Chart(document.getElementById('radarChart').getContext('2d'), { type: 'radar', data: { labels: ['Money', 'Creation', 'Growth', 'System'], datasets: [{ data: [0,0,0,0], borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.2)', borderWidth: 2 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { r: { angleLines: { color: 'rgba(255,255,255,0.05)' }, grid: { color: 'rgba(255,255,255,0.1)' }, pointLabels: { color: '#62627a', font: { size: 9 } }, ticks: { display: false } } } } });
+        }
+
+        function updateSpiritChart() {
+            if (!spiritChart) return;
+            const d = new Date(viewDate), m = d.getMonth(), y = d.getFullYear(), daysInMonth = new Date(y, m+1, 0).getDate();
+            const labels = Array.from({length: daysInMonth}, (_, i) => i+1);
+            const data = labels.map(day => { const k = `${y}-${String(m+1).padStart(2, '0')}-${String(day).padStart(2, '0')}`; return allDaysData[k] ? (allDaysData[k].done.length / TASKS.length) * 100 : 0; });
+            spiritChart.data.labels = labels; spiritChart.data.datasets[0].data = data; spiritChart.update();
+        }
+
+        function renderTaskItems() {
+            TASKS.forEach(t => {
+                const div = document.createElement('div'); div.className = "task-item flex items-start gap-4 p-3 rounded-xl hover:bg-white/5 cursor-pointer"; div.dataset.id = t.id;
+                div.innerHTML = `<div class="checkbox-custom mt-0.5"></div><span class="text-sm font-medium leading-tight">${t.text}</span>`;
+                div.onclick = () => toggleTask(t.id); document.getElementById('cat-' + t.cat).appendChild(div);
+            });
+        }
+
+        function startClocks() { const tick = () => { const now = new Date(); if(document.getElementById('clock-jkt')) document.getElementById('clock-jkt').innerText = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta' }); if(document.getElementById('clock-usa')) document.getElementById('clock-usa').innerText = now.toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }); }; setInterval(tick, 1000); tick(); }
+        function showToast(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 2000); }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
